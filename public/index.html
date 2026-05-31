@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TradeQuote AI</title>
+<style>
+  :root { --bg:#FBF7F0; --ink:#1F1A17; --mute:#6B6259; --accent:#E25822; --rule:#D6CFC4; --card:#FFFFFF; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; line-height:1.5; }
+  header { background:var(--accent); color:#fff; padding:18px 24px; }
+  header h1 { margin:0; font-size:22px; letter-spacing:.3px; }
+  header p  { margin:4px 0 0; opacity:.92; font-size:13px; }
+  main { max-width:840px; margin:32px auto; padding:0 20px; }
+  .card { background:var(--card); border:1px solid var(--rule); border-radius:8px; padding:20px; margin-bottom:20px; }
+  label { display:block; font-weight:600; font-size:13px; margin-bottom:6px; color:var(--mute); text-transform:uppercase; letter-spacing:.4px; }
+  input, textarea { width:100%; padding:10px 12px; font-size:15px; border:1px solid var(--rule); border-radius:6px; font-family:inherit; }
+  textarea { min-height:140px; resize:vertical; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:560px) { .row { grid-template-columns:1fr; } }
+  button { background:var(--accent); color:#fff; border:0; padding:12px 22px; border-radius:6px; font-size:15px; font-weight:600; cursor:pointer; }
+  button:hover { background:#c44315; }
+  button:disabled { opacity:.55; cursor:wait; }
+  .hint { font-size:12px; color:var(--mute); margin-top:4px; }
+  .quote h2 { margin:0 0 8px; font-size:20px; color:var(--accent); }
+  .quote .meta { font-size:13px; color:var(--mute); margin-bottom:14px; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:14px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--rule); }
+  th { font-size:11px; text-transform:uppercase; letter-spacing:.4px; color:var(--mute); }
+  td.num { text-align:right; font-variant-numeric: tabular-nums; }
+  .totals { margin-top:10px; padding-top:10px; border-top:2px solid var(--accent); }
+  .totals .line { display:flex; justify-content:space-between; padding:3px 0; font-variant-numeric: tabular-nums; }
+  .totals .total { font-weight:700; font-size:17px; color:var(--accent); padding-top:6px; border-top:1px solid var(--rule); margin-top:4px; }
+  .pill { display:inline-block; padding:2px 8px; background:#F2EDE3; border-radius:99px; font-size:11px; color:var(--mute); margin-right:4px; }
+  .err { background:#fff3f0; border-left:4px solid #c44315; padding:10px 12px; color:#7a1f00; border-radius:0 6px 6px 0; }
+  footer { text-align:center; font-size:11px; color:var(--mute); padding:24px; border-top:1px solid var(--rule); margin-top:24px; }
+  footer .tag { color:var(--accent); font-weight:600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>TradeQuote AI</h1>
+  <p>Drop in a job description, get a clean professional quote.</p>
+</header>
+<main>
+  <div class="card">
+    <form id="f">
+      <label for="job">Job description</label>
+      <textarea id="job" placeholder="e.g. 14 ft tall, 4 ft wide cedar privacy fence — 80 linear feet, two gates, post holes through hard clay soil, residential backyard. Includes haul-away of existing chain link." required></textarea>
+      <p class="hint">The more detail (materials, size, conditions, timeline), the sharper the quote.</p>
+
+      <div class="row" style="margin-top:14px;">
+        <div>
+          <label for="client">Client name (optional)</label>
+          <input id="client" placeholder="John Smith">
+        </div>
+        <div>
+          <label for="addr">Job address (optional)</label>
+          <input id="addr" placeholder="123 Maple St, Valparaiso IN">
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <div>
+          <label for="time">Timeline (optional)</label>
+          <input id="time" placeholder="2 weeks out">
+        </div>
+        <div>
+          <label for="region">Region (optional)</label>
+          <input id="region" placeholder="Northwest Indiana">
+        </div>
+      </div>
+
+      <div style="margin-top:18px;">
+        <button id="go" type="submit">Generate quote</button>
+      </div>
+    </form>
+  </div>
+  <div id="out"></div>
+</main>
+<footer>
+  Be Inspired. Stay Humble. And Build.  ·  <span class="tag">Building Shultz</span>
+</footer>
+<script>
+const fmt = n => '$' + (typeof n === 'number' ? n.toLocaleString(undefined,{minimumFractionDigits:0,maximumFractionDigits:2}) : '0');
+const esc = s => String(s == null ? '' : s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const out = document.getElementById('out');
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('go');
+  btn.disabled = true; btn.textContent = 'Generating...';
+  out.innerHTML = '<div class="card">Drafting your quote with Claude — this usually takes 5-15 seconds.</div>';
+  const body = {
+    job_description: document.getElementById('job').value,
+    client_name: document.getElementById('client').value || null,
+    address: document.getElementById('addr').value || null,
+    timeline: document.getElementById('time').value || null,
+    region: document.getElementById('region').value || null
+  };
+  try {
+    const r = await fetch('/quote', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || 'Request failed');
+    const q = j.quote;
+    let html = '<div class="card quote"><h2>' + esc(q.job_title) + '</h2>';
+    html += '<div class="meta"><span class="pill">Model: ' + esc(j.model) + '</span><span class="pill">' + (j.duration_ms/1000).toFixed(1) + 's</span></div>';
+    html += '<p>' + esc(q.summary) + '</p>';
+    if (q.scope_of_work && q.scope_of_work.length) {
+      html += '<h3 style="margin-top:18px;font-size:14px;text-transform:uppercase;letter-spacing:.4px;color:var(--mute);">Scope of work</h3><ul>';
+      q.scope_of_work.forEach(s => html += '<li>' + esc(s) + '</li>');
+      html += '</ul>';
+    }
+    if (q.exclusions && q.exclusions.length) {
+      html += '<h3 style="margin-top:14px;font-size:14px;text-transform:uppercase;letter-spacing:.4px;color:var(--mute);">Not included</h3><ul>';
+      q.exclusions.forEach(s => html += '<li>' + esc(s) + '</li>');
+      html += '</ul>';
+    }
+    if (q.line_items && q.line_items.length) {
+      html += '<h3 style="margin-top:14px;font-size:14px;text-transform:uppercase;letter-spacing:.4px;color:var(--mute);">Line items</h3>';
+      html += '<table><thead><tr><th>Category</th><th>Description</th><th class="num">Qty</th><th>Unit</th><th class="num">Unit $</th><th class="num">Subtotal</th></tr></thead><tbody>';
+      q.line_items.forEach(li => {
+        html += '<tr><td>' + esc(li.category) + '</td><td>' + esc(li.description) + '</td><td class="num">' + esc(li.qty) + '</td><td>' + esc(li.unit) + '</td><td class="num">' + fmt(li.unit_price_usd) + '</td><td class="num">' + fmt(li.subtotal_usd) + '</td></tr>';
+      });
+      html += '</tbody></table>';
+    }
+    html += '<div class="totals">';
+    html += '<div class="line"><span>Subtotal</span><span>' + fmt(q.subtotal_usd) + '</span></div>';
+    html += '<div class="line"><span>Tax (' + (q.tax_pct||0) + '%)</span><span>' + fmt(q.tax_usd) + '</span></div>';
+    html += '<div class="line total"><span>Total</span><span>' + fmt(q.total_usd) + '</span></div></div>';
+    if (q.estimated_timeline) html += '<p style="margin-top:14px;"><strong>Estimated timeline:</strong> ' + esc(q.estimated_timeline) + ' &nbsp; <strong>Valid:</strong> ' + (q.validity_days||30) + ' days</p>';
+    if (q.notes_to_client) html += '<p style="margin-top:8px;font-style:italic;color:var(--mute);">' + esc(q.notes_to_client) + '</p>';
+    if (q.assumptions && q.assumptions.length) {
+      html += '<details style="margin-top:12px;"><summary style="cursor:pointer;color:var(--mute);font-size:13px;">Assumptions (' + q.assumptions.length + ')</summary><ul style="font-size:13px;color:var(--mute);">';
+      q.assumptions.forEach(s => html += '<li>' + esc(s) + '</li>');
+      html += '</ul></details>';
+    }
+    html += '</div>';
+    out.innerHTML = html;
+  } catch (err) {
+    out.innerHTML = '<div class="card err">Could not generate quote: ' + esc(err.message) + '</div>';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Generate quote';
+  }
+});
+</script>
+</body>
+</html>
